@@ -1,13 +1,17 @@
 {
   "expo": {
-    "name": "tones-app",
-    "slug": "tones-app",
+    "name": "Tones",
+    "slug": "tones",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "dark",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.bluecollarmedia.tones",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -16,10 +20,31 @@
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "com.bluecollarmedia.tones"
     },
     "web": {
       "favicon": "./assets/favicon.png"
-    }
+    },
+    "plugins": [
+      [
+        "react-native-audio-api",
+        {
+          "iosBackgroundMode": true,
+          "iosMicrophonePermission": "Tones uses the microphone to record your dispatch voice loop."
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Tones uses the flashlight for the strobe in Disco and Emergency mode.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
+      "expo-sharing"
+    ],
+    "scheme": "tones",
+    "backgroundColor": "#07080c"
   }
 }

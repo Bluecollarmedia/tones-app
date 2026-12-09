@@ -1,6 +1,6 @@
 /**
  * Voice recording: hold the big button to record, let go to finish.
- * The recording loops right away; save it to Mine as a sound button.
+ * The recording loops right away; save it to Custom Tones as a sound button.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -153,7 +153,7 @@ export function RecordScreen({ onClose, onSaved }: { onClose: () => void; onSave
         />
         <Btn
           icon={saved ? 'check' : 'plus'}
-          label={saved ? 'Saved to Mine' : 'Save to Mine'}
+          label={saved ? 'Saved to Custom Tones' : 'Save to Custom Tones'}
           color={hasTake && !saved ? T.violet : T.elevated}
           disabled={!hasTake || saved}
           onPress={save}

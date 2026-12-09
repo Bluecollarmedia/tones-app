@@ -412,7 +412,7 @@ class SirenEngine {
   /** Mic loudness 0..1 while recording, for the live waveform. */
   recordLevel = 0;
 
-  /** The recorded voice, for saving to Mine. */
+  /** The recorded voice, for saving to Custom Tones. */
   voiceLoopSamples(): { samples: Float32Array; sampleRate: number } | null {
     if (!this.voiceLoop) return null;
     return { samples: this.voiceLoop.buffer.getChannelData(0).slice(), sampleRate: this.voiceLoop.buffer.sampleRate };

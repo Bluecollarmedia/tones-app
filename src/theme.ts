@@ -13,7 +13,7 @@ export const T = {
   amber: '#FFB547',
 };
 
-/** One accent per library: Sirens red, Dispatch amber, Mine violet. */
+/** One accent per library: Sirens red, Dispatch amber, Custom Tones violet. */
 export const ACCENT = {
   regular: T.red,
   dispatcher: T.amber,

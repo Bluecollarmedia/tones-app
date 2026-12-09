@@ -79,7 +79,7 @@ export async function addCustomTone(pickedUri: string, pickedName: string, name:
   return tone;
 }
 
-/** Saves a voice recording as a WAV in Mine. It's normalized so it's as loud as the sirens. */
+/** Saves a voice recording as a WAV in Custom Tones. It's normalized so it's as loud as the sirens. */
 export async function addRecordedTone(samples: Float32Array, sampleRate: number, name: string): Promise<CustomTone> {
   let peak = 0;
   for (let i = 0; i < samples.length; i++) peak = Math.max(peak, Math.abs(samples[i]));

@@ -31,7 +31,7 @@ type Tab = 'regular' | 'dispatcher' | 'custom';
 const TABS: { key: Tab; label: string; heading: string }[] = [
   { key: 'regular', label: 'Sirens', heading: 'All sirens' },
   { key: 'dispatcher', label: 'Dispatch', heading: 'All dispatch tones' },
-  { key: 'custom', label: 'Mine', heading: 'All your sounds' },
+  { key: 'custom', label: 'Custom Tones', heading: 'All custom tones' },
 ];
 
 const GAP = 9;
@@ -204,7 +204,7 @@ export function Board({ onDisco, onEmergency, onSettings, onRecord }: Props) {
   const voicePlaying = loopState === 'playing';
   const names = [...active.map(nameOf), ...(voicePlaying ? ['Voice loop'] : [])];
   const heading = TABS.find((t) => t.key === tab)!.heading;
-  const count = tab === 'custom' ? 'YOUR LIBRARY' : `${items.length} SOUNDS`;
+  const count = tab === 'custom' ? `${items.length} TONES` : `${items.length} SOUNDS`;
 
   return (
     <View style={styles.root}>

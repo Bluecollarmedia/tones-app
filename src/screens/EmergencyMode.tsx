@@ -1,20 +1,20 @@
 /**
  * Emergency mode: the whole screen flashes red/blue like a light bar, in sync
  * with a non-stop siren sequence. Max brightness, flashlight strobe, heavy
- * haptics. A control panel at the bottom has the horn and a hold-to-exit key.
+ * haptics. A frosted panel at the bottom has the horn and hold-to-exit.
  */
 import * as Brightness from 'expo-brightness';
 import { useKeepAwake } from 'expo-keep-awake';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { StatusBar, StyleSheet, View } from 'react-native';
+import { StatusBar, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { engine } from '../audio/engine';
 import { EMERGENCY_SIREN, findSiren } from '../audio/sirens';
 import { renderSiren, type Rendered } from '../audio/synth';
-import { Hazard, Key, Lcd, Led } from '../components/hw';
 import { Torch } from '../components/Torch';
+import { Glass, Pill } from '../components/ui';
 import { buzz } from '../haptics';
-import { HW } from '../theme';
+import { T } from '../theme';
 import { useAudioClock } from '../useAudioClock';
 
 // 16 steps of 70ms: quad-flash left (red), quad-flash right (blue), then a white burst.
@@ -69,41 +69,38 @@ export function EmergencyMode({ onExit }: { onExit: () => void }) {
     <View style={styles.root}>
       <StatusBar hidden />
       <View style={styles.bar}>
-        <View style={[styles.half, { backgroundColor: white ? '#fff' : l ? '#ff1022' : '#140003' }]} />
-        <View style={[styles.half, { backgroundColor: white ? '#fff' : r ? '#1450ff' : '#00041a' }]} />
+        <View style={[styles.half, { backgroundColor: white ? '#fff' : l ? '#ff1030' : '#120006' }]} />
+        <View style={[styles.half, { backgroundColor: white ? '#fff' : r ? '#1257ff' : '#00061a' }]} />
       </View>
       <Torch on={l || white} />
 
-      <View style={[styles.panel, { paddingBottom: insets.bottom + 12 }]}>
-        <View style={styles.leds}>
-          {[0, 1, 2, 3].map((i) => (
-            <Led key={`l${i}`} on={l || white} color={HW.red} size={10} bar />
-          ))}
-          <View style={{ width: 18 }} />
-          {[0, 1, 2, 3].map((i) => (
-            <Led key={`r${i}`} on={r || white} color={HW.blue} size={10} bar />
-          ))}
+      <Glass style={[styles.panel, { marginBottom: insets.bottom + 10 }]} radius={30}>
+        <View style={styles.inner}>
+          <View style={styles.headRow}>
+            <View>
+              <Text style={styles.title}>Emergency</Text>
+              <Text style={styles.sub}>Sirens and lights running · {time}</Text>
+            </View>
+            <View style={[styles.live, { backgroundColor: l ? T.red : r ? T.blue : '#333' }]} />
+          </View>
+          <View style={styles.row}>
+            <Pill
+              label="Hold for horn"
+              icon="horn"
+              grad={[T.amber, '#ff5e1a']}
+              glow={T.amber}
+              height={58}
+              style={{ flex: 1.3 }}
+              onPressIn={() => {
+                engine.trigger(horn);
+                buzz('heavy');
+              }}
+              onPressOut={() => engine.stop('airhorn')}
+            />
+            <Pill label="Hold to exit" height={58} style={{ flex: 1 }} delayLongPress={700} onLongPress={onExit} />
+          </View>
         </View>
-        <Lcd lines={['EMERGENCY  CODE 3', `SIREN SEQ   LIGHTS ON   ${time}`]} />
-        <View style={styles.row}>
-          <Key
-            label="Horn"
-            sub="hold"
-            led={HW.amber}
-            height={64}
-            size={16}
-            style={{ flex: 1 }}
-            onPressIn={() => {
-              engine.trigger(horn);
-              buzz('heavy');
-            }}
-            onPressOut={() => engine.stop('airhorn')}
-          />
-          <Hazard style={{ flex: 1 }}>
-            <Key label="Exit" sub="hold 1 sec" danger height={56} size={16} delayLongPress={700} onLongPress={onExit} />
-          </Hazard>
-        </View>
-      </View>
+      </Glass>
     </View>
   );
 }
@@ -112,7 +109,11 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#000', justifyContent: 'flex-end' },
   bar: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, flexDirection: 'row' },
   half: { flex: 1 },
-  panel: { backgroundColor: HW.panel, borderTopLeftRadius: 18, borderTopRightRadius: 18, padding: 14, borderWidth: 1, borderColor: HW.panelEdge, gap: 10 },
-  leds: { flexDirection: 'row', justifyContent: 'center', gap: 6, marginBottom: 2 },
-  row: { flexDirection: 'row', gap: 8, alignItems: 'center' },
+  panel: { marginHorizontal: 12 },
+  inner: { padding: 18, gap: 16 },
+  headRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  title: { color: '#fff', fontSize: 28, fontWeight: '800', letterSpacing: -0.4 },
+  sub: { color: T.dim2, fontSize: 14, marginTop: 2 },
+  live: { width: 14, height: 14, borderRadius: 7 },
+  row: { flexDirection: 'row', gap: 10 },
 });

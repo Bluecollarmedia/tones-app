@@ -508,3 +508,39 @@ export function renderDiscoLoop(bpm = 124, sr = SAMPLE_RATE): DiscoLoop {
   normalize(out);
   return { samples: out, sampleRate: sr, duration: n / sr, haptics, beats };
 }
+
+// ---------------------------------------------------------------------------
+// Sound shape for UI glyphs
+// ---------------------------------------------------------------------------
+
+export interface ShapePoint {
+  x: number; // 0..1
+  y: number; // 0..1, 1 = highest pitch
+  on: boolean; // false = silent
+}
+
+/** The siren's real pitch curve, sampled for drawing a small glyph on its button. */
+export function shapeOf(def: SirenDef, n = 48): ShapePoint[] {
+  const segs: { pattern: Pattern; times: number }[] =
+    def.type === 'seq' ? def.parts : [{ pattern: def as unknown as Pattern, times: 2 }];
+  const durs = segs.map((s) => patternDuration(s.pattern, 1) * s.times);
+  const total = durs.reduce((a, b) => a + b, 0);
+  const raw: { f: number; on: boolean }[] = [];
+  for (let i = 0; i < n; i++) {
+    let t = (i / (n - 1)) * total * 0.9999;
+    let k = 0;
+    while (k < segs.length - 1 && t >= durs[k]) t -= durs[k++];
+    const p = segs[k].pattern;
+    const cyc = patternDuration(p, 1);
+    const x = (t % cyc) / cyc;
+    if (p.type === 'chord') raw.push({ f: p.freqs[0], on: p.pulseRate ? x < 0.5 : true });
+    else {
+      const { f, g } = patternAt(p, x);
+      raw.push({ f, on: g > 0.5 });
+    }
+  }
+  const logs = raw.map((r) => Math.log(r.f));
+  const lo = Math.min(...logs);
+  const hi = Math.max(...logs);
+  return raw.map((r, i) => ({ x: i / (n - 1), y: hi - lo < 1e-6 ? 0.5 : (logs[i] - lo) / (hi - lo), on: r.on }));
+}

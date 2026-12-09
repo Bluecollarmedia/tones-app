@@ -1,22 +1,23 @@
 /**
  * Disco mode: a generated disco beat with a siren hook. The screen flashes a
- * new color on every beat, the flashlight blips, the phone thumps on the kick,
- * and a pad panel lets you drop sirens on top of the beat.
+ * new color on every beat, a neon ring pulses with the kick, the flashlight
+ * blips, the phone thumps, and pads let you drop sirens on top of the beat.
  */
 import { useKeepAwake } from 'expo-keep-awake';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { StatusBar, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { engine } from '../audio/engine';
 import { findSiren } from '../audio/sirens';
 import { renderDiscoLoop } from '../audio/synth';
-import { Key, Lcd, Led, MONO } from '../components/hw';
 import { Torch } from '../components/Torch';
+import { Glass, Glyph, Icon, Pill } from '../components/ui';
 import { buzz } from '../haptics';
-import { HW } from '../theme';
+import { T } from '../theme';
 import { useAudioClock } from '../useAudioClock';
 
-const COLORS = ['#ff1f6d', '#ffc400', '#00d9ff', '#7a3cff', '#00f07a', '#ff6a00', '#ff1fd2', '#b6ff00'];
+const COLORS = ['#ff2d55', '#ffcc00', '#00d9ff', '#7a3cff', '#00f07a', '#ff6a00', '#ff1fd2', '#5e5ce6'];
 const PADS = ['wail', 'yelp', 'airhorn', 'whoop', 'hyper-yelp', 'chirp'];
 
 export function DiscoMode({ onExit }: { onExit: () => void }) {
@@ -48,7 +49,6 @@ export function DiscoMode({ onExit }: { onExit: () => void }) {
     const beatLen = loop.duration / loop.beats.length;
     const idx = Math.floor(pos / beatLen);
     const since = pos - idx * beatLen;
-    // Bright on the beat, decaying over ~40% of the beat.
     const f = Math.max(0, 1 - since / (beatLen * 0.4));
     setBeatIdx((p) => (p === idx ? p : idx));
     setFlash((p) => (Math.abs(p - f) < 0.04 ? p : f));
@@ -60,69 +60,87 @@ export function DiscoMode({ onExit }: { onExit: () => void }) {
   return (
     <View style={[styles.root, { backgroundColor: color }]}>
       <StatusBar hidden />
-      <View style={[StyleSheet.absoluteFill, { backgroundColor: '#fff', opacity: flash * 0.5 }]} />
-      <View style={[StyleSheet.absoluteFill, { backgroundColor: '#000', opacity: 0.55 * (1 - flash) }]} />
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: '#fff', opacity: flash * 0.45 }]} />
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: '#000', opacity: 0.6 * (1 - flash) }]} />
       <Torch on={flash > 0.7} />
 
-      <View style={styles.beatRow}>
-        {[0, 1, 2, 3].map((i) => (
-          <View key={i} style={[styles.beat, i === beatInBar && { backgroundColor: '#fff' }]}>
-            <Text style={[styles.beatNum, i === beatInBar && { color: '#000' }]}>{i + 1}</Text>
-          </View>
-        ))}
-      </View>
-
-      <View style={[styles.panel, { paddingBottom: insets.bottom + 12 }]}>
-        <View style={styles.row}>
-          <Lcd style={{ flex: 1 }} lines={[`DISCO  ${bpm} BPM`, `BAR ${Math.floor(beatIdx / 4) + 1}  BEAT ${beatInBar + 1}`]} />
-          <View style={styles.tempo}>
-            <Key label="+" height={30} size={14} style={{ width: 48 }} onPress={() => setBpm((b) => Math.min(160, b + 4))} />
-            <Key label="−" height={30} size={14} style={{ width: 48 }} onPress={() => setBpm((b) => Math.max(90, b - 4))} />
-          </View>
-        </View>
-
-        <View style={styles.labelRow}>
-          <Text style={styles.label}>PADS</Text>
-          <Led on={flash > 0.5} color={HW.magenta} size={6} />
-        </View>
-        <View style={styles.pads}>
-          {PADS.map((id) => {
-            const def = findSiren(id)!;
-            const on = active.includes(id);
-            return (
-              <View key={id} style={styles.pad}>
-              <Key
-                label={def.name}
-                led={HW.magenta}
-                lit={on}
-                height={52}
-                size={11}
-                onPressIn={() => {
-                  if (on) engine.stop(id);
-                  else engine.trigger(def);
-                  buzz('medium');
-                }}
-              />
+      <View style={styles.center}>
+        <View style={[styles.ringGlow, { transform: [{ scale: 1 + flash * 0.12 }], shadowColor: color }]}>
+          <LinearGradient colors={[T.red, T.violet, T.blue]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.ring}>
+            <View style={styles.ringInner}>
+              <Text style={styles.bpm}>{bpm}</Text>
+              <Text style={styles.bpmLabel}>BPM</Text>
+              <View style={styles.beats}>
+                {[0, 1, 2, 3].map((i) => (
+                  <View key={i} style={[styles.beatDot, i === beatInBar && { backgroundColor: '#fff', shadowColor: '#fff', shadowOpacity: 1, shadowRadius: 6 }]} />
+                ))}
               </View>
-            );
-          })}
+            </View>
+          </LinearGradient>
         </View>
-        <Key label="Exit disco" height={46} size={12} onPress={onExit} />
       </View>
+
+      <Glass style={[styles.panel, { marginBottom: insets.bottom + 10 }]} radius={30}>
+        <View style={styles.inner}>
+          <View style={styles.headRow}>
+            <Text style={styles.title}>Disco</Text>
+            <View style={styles.tempo}>
+              <Pressable style={styles.tempoBtn} onPress={() => setBpm((b) => Math.max(90, b - 4))}>
+                <Text style={styles.tempoText}>−</Text>
+              </Pressable>
+              <Pressable style={styles.tempoBtn} onPress={() => setBpm((b) => Math.min(160, b + 4))}>
+                <Icon name="plus" size={18} color="#fff" />
+              </Pressable>
+            </View>
+          </View>
+          <View style={styles.pads}>
+            {PADS.map((id) => {
+              const def = findSiren(id)!;
+              const on = active.includes(id);
+              return (
+                <View key={id} style={styles.padWrap}>
+                  <Pressable
+                    style={[styles.pad, on && { shadowColor: T.violet, shadowOpacity: 0.9, shadowRadius: 14 }]}
+                    onPressIn={() => {
+                      if (on) engine.stop(id);
+                      else engine.trigger(def);
+                      buzz('medium');
+                    }}
+                  >
+                    {on && <LinearGradient colors={[T.violet, T.purple]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[StyleSheet.absoluteFill, { borderRadius: 16 }]} />}
+                    <Glyph def={def} color={on ? '#fff' : T.violet} width={36} height={14} />
+                    <Text style={styles.padText}>{def.name}</Text>
+                  </Pressable>
+                </View>
+              );
+            })}
+          </View>
+          <Pill label="Exit" icon="close" height={50} onPress={onExit} />
+        </View>
+      </Glass>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, justifyContent: 'space-between' },
-  beatRow: { flexDirection: 'row', justifyContent: 'center', gap: 10, marginTop: 90 },
-  beat: { width: 62, height: 62, borderRadius: 8, borderWidth: 2, borderColor: '#fff', alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.35)' },
-  beatNum: { color: '#fff', fontFamily: MONO, fontSize: 22, fontWeight: '700' },
-  panel: { backgroundColor: HW.panel, borderTopLeftRadius: 18, borderTopRightRadius: 18, padding: 14, borderWidth: 1, borderColor: HW.panelEdge },
-  row: { flexDirection: 'row', gap: 8, alignItems: 'center' },
-  tempo: { gap: 4 },
-  labelRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12, marginBottom: 4, marginLeft: 4 },
-  label: { color: HW.stencil, fontFamily: MONO, fontSize: 9, letterSpacing: 2.5 },
-  pads: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -3, marginBottom: 8 },
-  pad: { width: '33.33%', padding: 3 },
+  root: { flex: 1, justifyContent: 'flex-end' },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  ringGlow: { borderRadius: 120, shadowOpacity: 0.9, shadowRadius: 40, shadowOffset: { width: 0, height: 0 } },
+  ring: { width: 220, height: 220, borderRadius: 110, padding: 5 },
+  ringInner: { flex: 1, borderRadius: 110, backgroundColor: '#07070b', alignItems: 'center', justifyContent: 'center' },
+  bpm: { color: '#fff', fontSize: 56, fontWeight: '800', letterSpacing: -1 },
+  bpmLabel: { color: T.dim, fontSize: 13, fontWeight: '700', letterSpacing: 3, marginTop: -2 },
+  beats: { flexDirection: 'row', gap: 8, marginTop: 14 },
+  beatDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: 'rgba(255,255,255,0.22)' },
+  panel: { marginHorizontal: 12 },
+  inner: { padding: 16, gap: 12 },
+  headRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  title: { color: '#fff', fontSize: 28, fontWeight: '800', letterSpacing: -0.4 },
+  tempo: { flexDirection: 'row', gap: 8 },
+  tempoBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center' },
+  tempoText: { color: '#fff', fontSize: 24, fontWeight: '500', marginTop: -2 },
+  pads: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -4 },
+  padWrap: { width: '33.33%', padding: 4 },
+  pad: { height: 72, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.08)', padding: 10, justifyContent: 'space-between' },
+  padText: { color: '#fff', fontSize: 13, fontWeight: '600' },
 });

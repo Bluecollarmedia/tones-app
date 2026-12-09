@@ -65,14 +65,18 @@ class SirenEngine {
     // 'playAndRecord' + speaker: plays even with the silent switch on, keeps
     // playing when locked (background audio is enabled in app.json), and lets
     // the dispatch loop record from the mic without switching sessions.
-    AudioManager.setSystemOptions({
-      ios: {
-        category: 'playAndRecord',
-        mode: 'default',
-        options: ['defaultToSpeaker', 'allowBluetoothA2DP', 'allowAirPlay'],
-        allowHaptics: true,
-      },
-    });
+    try {
+      AudioManager.setSystemOptions({
+        ios: {
+          category: 'playAndRecord',
+          mode: 'default',
+          options: ['defaultToSpeaker', 'allowBluetoothA2DP', 'allowAirPlay'],
+          allowHaptics: true,
+        },
+      });
+    } catch {
+      // not available on this platform (e.g. the web preview)
+    }
     this.ctx = new AudioContext();
     // voices -> bus -> soft limiter -> master volume -> speaker.
     // The limiter keeps 3 stacked sirens loud without harsh digital clipping.

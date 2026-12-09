@@ -5,15 +5,17 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useEffect } from 'react';
 import { StyleSheet } from 'react-native';
+import { useSettings } from '../settings';
 
 export function Torch({ on }: { on: boolean }) {
   const [permission, request] = useCameraPermissions();
+  const { flashlight } = useSettings();
 
   useEffect(() => {
-    if (permission && !permission.granted && permission.canAskAgain) request();
-  }, [permission, request]);
+    if (flashlight && permission && !permission.granted && permission.canAskAgain) request();
+  }, [permission, request, flashlight]);
 
-  if (!permission?.granted) return null;
+  if (!flashlight || !permission?.granted) return null;
   return <CameraView style={styles.hidden} facing="back" enableTorch={on} animateShutter={false} />;
 }
 

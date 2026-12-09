@@ -9,7 +9,8 @@ import { engine } from '../audio/engine';
 import { DISPATCH_SIRENS, findSiren, REGULAR_SIRENS, type SirenDef } from '../audio/sirens';
 import { Tile } from '../components/Tile';
 import { Glass, GlowBackground, Icon, Pill, Slider } from '../components/ui';
-import { buzz, hapticsEnabled, setHapticsEnabled } from '../haptics';
+import { buzz } from '../haptics';
+import { useSettings } from '../settings';
 import { shareFile, shareSiren } from '../share';
 import {
   addCustomTone,
@@ -18,7 +19,6 @@ import {
   deleteCustomTone,
   loadCustomTones,
   loadOrder,
-  saveHapticsOn,
   saveOrder,
   type CustomTone,
 } from '../store';
@@ -36,18 +36,19 @@ const TABS: { key: Tab; label: string }[] = [
 interface Props {
   onDisco: () => void;
   onEmergency: () => void;
+  onSettings: () => void;
 }
 
 type Item = { id: string; name: string; isNew?: boolean; def?: SirenDef; tone?: CustomTone };
 
-export function Board({ onDisco, onEmergency }: Props) {
+export function Board({ onDisco, onEmergency, onSettings }: Props) {
+  const settings = useSettings();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const [tab, setTab] = useState<Tab>('regular');
   const [active, setActive] = useState<string[]>([]);
   const [speed2x, setSpeed2x] = useState(false);
   const [volume, setVolume] = useState(0.9);
-  const [haptics, setHaptics] = useState(hapticsEnabled());
   const [orders, setOrders] = useState<Record<Tab, string[]>>({ regular: [], dispatcher: [], custom: [] });
   const [custom, setCustom] = useState<CustomTone[]>([]);
 
@@ -68,14 +69,20 @@ export function Board({ onDisco, onEmergency }: Props) {
   const items: Item[] = useMemo(() => {
     if (tab === 'custom') return applyOrder(custom.map((t) => ({ id: t.id, name: t.name, tone: t })), orders.custom);
     const defs = tab === 'regular' ? REGULAR_SIRENS : DISPATCH_SIRENS;
-    return applyOrder(defs.map((d) => ({ id: d.id, name: d.name, isNew: d.isNew, def: d })), orders[tab]);
-  }, [tab, custom, orders]);
+    const visible = defs.filter((d) => !settings.hidden.includes(d.id));
+    return applyOrder(visible.map((d) => ({ id: d.id, name: d.name, isNew: d.isNew, def: d })), orders[tab]);
+  }, [tab, custom, orders, settings.hidden]);
 
-  const trigger = useCallback((it: Item) => {
+  const trigger = useCallback((it: Item, fromHold = false) => {
+    if (!fromHold && settings.tapPlaying === 'stop' && engine.isActive(it.id)) {
+      engine.stop(it.id);
+      buzz('light');
+      return;
+    }
     buzz('rigid');
     if (it.def) engine.trigger(it.def);
     else if (it.tone) engine.triggerCustom(it.id, customToneUri(it.tone)).catch(() => Alert.alert("Couldn't play that tone"));
-  }, []);
+  }, [settings.tapPlaying]);
 
   const move = (it: Item, dir: -1 | 1) => {
     const ids = items.map((x) => x.id);
@@ -151,13 +158,6 @@ export function Board({ onDisco, onEmergency }: Props) {
     buzz('medium');
   };
 
-  const toggleHaptics = () => {
-    const next = !haptics;
-    setHaptics(next);
-    setHapticsEnabled(next);
-    saveHapticsOn(next);
-    if (next) buzz('heavy');
-  };
 
   const playing = active.length > 0;
   const subtitle = `${playing ? `${active.length} playing` : 'Ready'} · ${speed2x ? '2× on' : '2× off'}`;
@@ -175,7 +175,7 @@ export function Board({ onDisco, onEmergency }: Props) {
             </View>
             <View style={styles.headerBtns}>
               <RoundToggle icon="bolt" label="2×" on={speed2x} onPress={toggle2x} />
-              <RoundToggle icon="haptic" on={haptics} onPress={toggleHaptics} />
+              <RoundToggle icon="gear" on={false} onPress={onSettings} />
             </View>
           </View>
 
@@ -226,7 +226,9 @@ export function Board({ onDisco, onEmergency }: Props) {
               active={active.includes(it.id)}
               accent={accentOf(it)}
               width={tileW}
+              rapidMs={settings.rapidMs}
               onTrigger={() => trigger(it)}
+              onRepeat={() => trigger(it, true)}
               onStop={() => engine.stop(it.id)}
               onMenu={() => openMenu(it)}
             />
@@ -240,7 +242,7 @@ export function Board({ onDisco, onEmergency }: Props) {
   );
 }
 
-function RoundToggle({ icon, label, on, onPress }: { icon: 'bolt' | 'haptic'; label?: string; on: boolean; onPress: () => void }) {
+function RoundToggle({ icon, label, on, onPress }: { icon: 'bolt' | 'gear'; label?: string; on: boolean; onPress: () => void }) {
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [styles.round, on && { shadowColor: T.purple, shadowOpacity: 0.8, shadowRadius: 12 }, pressed && { transform: [{ scale: 0.92 }] }]}>
       {on && <LinearGradient colors={[T.red, T.purple]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[StyleSheet.absoluteFill, { borderRadius: 22 }]} />}

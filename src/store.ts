@@ -13,7 +13,6 @@ const K = {
   order: (cat: string) => `order:${cat}`,
   custom: 'customTones',
   flashOk: 'flashWarningAccepted',
-  haptics: 'hapticsOn',
 };
 
 async function getJSON<T>(key: string, fallback: T): Promise<T> {
@@ -38,8 +37,6 @@ export function applyOrder<T extends { id: string }>(items: T[], order: string[]
 
 export const loadFlashOk = () => getJSON<boolean>(K.flashOk, false);
 export const saveFlashOk = () => setJSON(K.flashOk, true);
-export const loadHapticsOn = () => getJSON<boolean>(K.haptics, true);
-export const saveHapticsOn = (on: boolean) => setJSON(K.haptics, on);
 
 // ---- custom tones -------------------------------------------------------
 
@@ -76,4 +73,12 @@ export async function deleteCustomTone(t: CustomTone): Promise<void> {
   }
   const list = await loadCustomTones();
   await setJSON(K.custom, list.filter((x) => x.id !== t.id));
+}
+
+export async function resetOrders(): Promise<void> {
+  await AsyncStorage.multiRemove(['regular', 'dispatcher', 'custom'].map(K.order)).catch(() => {});
+}
+
+export async function resetFlashWarning(): Promise<void> {
+  await AsyncStorage.removeItem(K.flashOk).catch(() => {});
 }

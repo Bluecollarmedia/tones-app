@@ -15,10 +15,10 @@ import {
   AudioRecorder,
   GainNode,
 } from 'react-native-audio-api';
+import { getSettings, subscribeSettings } from '../settings';
 import { findSiren, type SirenDef } from './sirens';
 import { renderSiren, type HapticEvent, type Rendered } from './synth';
 
-const MAX_ACTIVE = 3;
 const VOICE_LOOP_BOOST = 2.2;
 
 type Category = 'regular' | 'dispatcher' | 'custom';
@@ -257,7 +257,7 @@ class SirenEngine {
     for (const id of [...this.order]) {
       if (id !== incomingId && this.voices.get(id)?.category === 'dispatcher') this.stop(id);
     }
-    while (this.order.length >= MAX_ACTIVE) this.stop(this.order[0]);
+    while (this.order.length >= getSettings().maxAtOnce) this.stop(this.order[0]);
   }
 
   getSpeed() {
@@ -404,6 +404,12 @@ class SirenEngine {
     if (!this.voiceLoop) return 'none';
     return this.voiceLoop.paused ? 'paused' : 'playing';
   }
+
+  /** Applies a lowered "max at once" setting right away. */
+  enforceLimit(): void {
+    while (this.order.length > getSettings().maxAtOnce) this.stop(this.order[0]);
+  }
 }
 
 export const engine = new SirenEngine();
+subscribeSettings(() => engine.enforceLimit());

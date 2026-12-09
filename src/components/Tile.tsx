@@ -12,7 +12,6 @@ import { T } from '../theme';
 import { Glyph, Icon } from './ui';
 
 const HOLD_MS = 250;
-const RAPID_MS = 150;
 
 interface Props {
   name: string;
@@ -21,12 +20,15 @@ interface Props {
   isNew?: boolean;
   accent: { grad: readonly [string, string]; glow: string; glyph: string };
   width: number;
+  rapidMs: number;
   onTrigger: () => void;
+  /** Called on each rapid-fire repeat while held. */
+  onRepeat: () => void;
   onStop: () => void;
   onMenu: () => void;
 }
 
-export function Tile({ name, def, active, isNew, accent, width, onTrigger, onStop, onMenu }: Props) {
+export function Tile({ name, def, active, isNew, accent, width, rapidMs, onTrigger, onRepeat, onStop, onMenu }: Props) {
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const rapid = useRef<ReturnType<typeof setInterval> | null>(null);
   const press = useRef(new Animated.Value(0)).current;
@@ -44,7 +46,7 @@ export function Tile({ name, def, active, isNew, accent, width, onTrigger, onSto
     onTrigger();
     holdTimer.current = setTimeout(() => {
       holdTimer.current = null;
-      rapid.current = setInterval(onTrigger, RAPID_MS);
+      rapid.current = setInterval(onRepeat, rapidMs);
     }, HOLD_MS);
   };
 

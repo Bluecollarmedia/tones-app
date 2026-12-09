@@ -42,9 +42,11 @@ export function Glyph({ def, color, width = 42, height = 18 }: { def?: SirenDef;
 
 // ---- Icons -----------------------------------------------------------------
 
-type IconName = 'mic' | 'stop' | 'play' | 'pause' | 'trash' | 'sparkle' | 'alert' | 'speaker' | 'plus' | 'bolt' | 'haptic' | 'more' | 'close' | 'horn';
+type IconName = 'gear' | 'chevron' | 'mic' | 'stop' | 'play' | 'pause' | 'trash' | 'sparkle' | 'alert' | 'speaker' | 'plus' | 'bolt' | 'haptic' | 'more' | 'close' | 'horn';
 
 const ICONS: Record<IconName, string> = {
+  gear: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z M12 2v3 M12 19v3 M4.9 4.9l2.1 2.1 M17 17l2.1 2.1 M2 12h3 M19 12h3 M4.9 19.1L7 17 M17 7l2.1-2.1',
+  chevron: 'M9 6l6 6-6 6',
   mic: 'M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z M6 11a6 6 0 0 0 12 0 M12 17v4',
   stop: 'M7 7h10v10H7z',
   play: 'M8 5l11 7-11 7z',

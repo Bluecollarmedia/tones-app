@@ -14,6 +14,7 @@ import { renderSiren, type Rendered } from '../audio/synth';
 import { Torch } from '../components/Torch';
 import { Glass, Pill } from '../components/ui';
 import { buzz } from '../haptics';
+import { getSettings } from '../settings';
 import { T } from '../theme';
 import { useAudioClock } from '../useAudioClock';
 
@@ -35,7 +36,7 @@ export function EmergencyMode({ onExit }: { onExit: () => void }) {
 
   useEffect(() => {
     let restore: number | null = null;
-    Brightness.getBrightnessAsync()
+    if (getSettings().emergencyBrightness) Brightness.getBrightnessAsync()
       .then((b) => {
         restore = b;
         return Brightness.setBrightnessAsync(1);

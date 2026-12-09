@@ -6,8 +6,8 @@
 import * as Haptics from 'expo-haptics';
 import { engine } from './audio/engine';
 import type { HapticStyle } from './audio/synth';
+import { getSettings } from './settings';
 
-let enabled = true;
 let timer: ReturnType<typeof setInterval> | null = null;
 let lastTrackStart = -1;
 let lastPos = 0;
@@ -19,20 +19,16 @@ const STYLE: Record<HapticStyle, Haptics.ImpactFeedbackStyle> = {
   rigid: Haptics.ImpactFeedbackStyle.Rigid,
 };
 
+const SOFTER: Record<HapticStyle, HapticStyle> = { heavy: 'medium', rigid: 'light', medium: 'light', light: 'light' };
+
 export function buzz(style: HapticStyle = 'medium'): void {
-  if (enabled) Haptics.impactAsync(STYLE[style]).catch(() => {});
-}
-
-export function setHapticsEnabled(on: boolean): void {
-  enabled = on;
-}
-
-export function hapticsEnabled(): boolean {
-  return enabled;
+  const s = getSettings();
+  if (!s.haptics) return;
+  Haptics.impactAsync(STYLE[s.hapticStrength === 'soft' ? SOFTER[style] : style]).catch(() => {});
 }
 
 function tick() {
-  if (!enabled) return;
+  if (!getSettings().haptics) return;
   const track = engine.hapticTrack();
   if (!track || track.haptics.length === 0) {
     lastTrackStart = -1;

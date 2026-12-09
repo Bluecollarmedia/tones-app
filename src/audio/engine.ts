@@ -209,6 +209,10 @@ class SirenEngine {
     return buffer.duration;
   }
 
+  customDuration(id: string): number | undefined {
+    return this.customBuffers.get(id)?.duration;
+  }
+
   forgetCustom(id: string) {
     this.stop(id);
     this.customBuffers.delete(id);
@@ -344,7 +348,11 @@ class SirenEngine {
     this.recordChunks = [];
     this.recorder = new AudioRecorder();
     this.recorder.onAudioReady({ sampleRate: ctx.sampleRate, bufferLength: 2048, channelCount: 1 }, (e) => {
-      this.recordChunks.push(e.buffer.getChannelData(0).slice());
+      const chunk = e.buffer.getChannelData(0).slice();
+      this.recordChunks.push(chunk);
+      let sum = 0;
+      for (let i = 0; i < chunk.length; i++) sum += chunk[i] * chunk[i];
+      this.recordLevel = Math.min(1, Math.sqrt(sum / Math.max(1, chunk.length)) * 4);
     });
     const res = await this.recorder.start();
     return res.status === 'success';
@@ -354,6 +362,7 @@ class SirenEngine {
   async stopRecordingAndLoop(): Promise<number> {
     const rec = this.recorder;
     this.recorder = null;
+    this.recordLevel = 0;
     if (!rec) return 0;
     await rec.stop();
     rec.clearOnAudioReady();
@@ -398,6 +407,19 @@ class SirenEngine {
     if (this.voiceLoop && !this.voiceLoop.paused) this.fadeOut(this.voiceLoop);
     this.voiceLoop = null;
     this.emit();
+  }
+
+  /** Mic loudness 0..1 while recording, for the live waveform. */
+  recordLevel = 0;
+
+  /** The recorded voice, for saving to Mine. */
+  voiceLoopSamples(): { samples: Float32Array; sampleRate: number } | null {
+    if (!this.voiceLoop) return null;
+    return { samples: this.voiceLoop.buffer.getChannelData(0).slice(), sampleRate: this.voiceLoop.buffer.sampleRate };
+  }
+
+  voiceLoopDuration(): number {
+    return this.voiceLoop?.buffer.duration ?? 0;
   }
 
   voiceLoopState(): 'none' | 'playing' | 'paused' {

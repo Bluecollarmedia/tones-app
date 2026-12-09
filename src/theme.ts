@@ -1,24 +1,24 @@
-/** Apple-style dark layout with neon glow accents. */
+/** Design tokens ("Dark Studio"). Values are React Native points. */
 export const T = {
-  bg: '#000',
-  card: '#1c1c1e',
-  card2: '#2c2c2e',
-  line: 'rgba(255,255,255,0.08)',
-  text: '#fff',
-  dim: '#8e8e93',
-  dim2: 'rgba(235,235,245,0.6)',
-  red: '#ff2d55',
-  red2: '#ff453a',
-  blue: '#0a84ff',
-  purple: '#5e5ce6',
-  violet: '#bf5af2',
-  amber: '#ff9f0a',
-  green: '#30d158',
+  bg: '#080A10',
+  surface: '#111621',
+  elevated: '#171F2D',
+  border: '#202A39',
+  text: '#F4F6FA',
+  muted: '#8792A4',
+  red: '#FF3B52',
+  blue: '#3478FF',
+  violet: '#9662FF',
+  violetDeep: '#4A3A8C',
+  amber: '#FFB547',
 };
 
-/** Gradient + glow per bank, used when a button is playing. */
+/** One accent per library: Sirens red, Dispatch amber, Mine violet. */
 export const ACCENT = {
-  regular: { grad: ['#ff2d55', '#c21a5e'] as const, glow: '#ff2d55', glyph: '#ff453a' },
-  dispatcher: { grad: ['#ff9f0a', '#ff5e1a'] as const, glow: '#ff9f0a', glyph: '#ff9f0a' },
-  custom: { grad: ['#0a84ff', '#5e5ce6'] as const, glow: '#0a84ff', glyph: '#0a84ff' },
+  regular: T.red,
+  dispatcher: T.amber,
+  custom: T.violet,
 };
+
+export const R = { tile: 15, player: 20, dock: 22, row: 14, control: 12 };
+export const INSET = 18;

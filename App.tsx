@@ -10,6 +10,7 @@ import { Board } from './src/screens/Board';
 import { DiscoMode } from './src/screens/DiscoMode';
 import { EmergencyMode } from './src/screens/EmergencyMode';
 import { FlashWarning } from './src/screens/FlashWarning';
+import { RecordScreen } from './src/screens/RecordScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
 import { loadSettings, useSettings } from './src/settings';
 import { loadFlashOk, saveFlashOk } from './src/store';
@@ -21,7 +22,7 @@ export default function App() {
   const [pending, setPending] = useState<Mode | null>(null);
   const [flashOk, setFlashOk] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [boardKey, setBoardKey] = useState(0);
+  const [recordOpen, setRecordOpen] = useState(false);
   const { keepAwake } = useSettings();
 
   useEffect(() => {
@@ -42,7 +43,7 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <StatusBar style="light" />
-      <Board key={boardKey} onDisco={() => open('disco')} onEmergency={() => open('emergency')} onSettings={() => setSettingsOpen(true)} />
+      <Board onDisco={() => open('disco')} onEmergency={() => open('emergency')} onSettings={() => setSettingsOpen(true)} onRecord={() => setRecordOpen(true)} />
 
       <FlashWarning
         visible={pending !== null}
@@ -55,8 +56,16 @@ export default function App() {
         onCancel={() => setPending(null)}
       />
 
-      <Modal visible={settingsOpen} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setSettingsOpen(false)}>
-        <SettingsScreen onClose={() => setSettingsOpen(false)} onOrderReset={() => setBoardKey((k) => k + 1)} onWarningReset={() => setFlashOk(false)} />
+      <Modal visible={settingsOpen} animationType="slide" presentationStyle="fullScreen" onRequestClose={() => setSettingsOpen(false)}>
+        <SafeAreaProvider>
+          <SettingsScreen onClose={() => setSettingsOpen(false)} onWarningReset={() => setFlashOk(false)} />
+        </SafeAreaProvider>
+      </Modal>
+
+      <Modal visible={recordOpen} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setRecordOpen(false)}>
+        <SafeAreaProvider>
+          <RecordScreen onClose={() => setRecordOpen(false)} onSaved={() => {}} />
+        </SafeAreaProvider>
       </Modal>
 
       <Modal visible={mode !== null} animationType="fade" presentationStyle="fullScreen" onRequestClose={() => setMode(null)}>

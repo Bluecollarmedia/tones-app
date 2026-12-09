@@ -1,12 +1,23 @@
 /** On-device storage: tile order, settings, and custom tones. Nothing leaves the phone. */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Directory, File, Paths } from 'expo-file-system';
+import { encodeWav } from './audio/wav';
+
+// Screens listen here so a change made in Settings or the recorder shows up on the board.
+const listeners = new Set<() => void>();
+export function subscribeLibrary(fn: () => void): () => void {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+const changed = () => listeners.forEach((fn) => fn());
 
 export interface CustomTone {
   id: string;
   name: string;
   /** File name inside the app's private tones folder. */
   file: string;
+  /** Length in seconds, when known. */
+  duration?: number;
 }
 
 const K = {
@@ -27,7 +38,10 @@ async function getJSON<T>(key: string, fallback: T): Promise<T> {
 const setJSON = (key: string, value: unknown) => AsyncStorage.setItem(key, JSON.stringify(value)).catch(() => {});
 
 export const loadOrder = (cat: string) => getJSON<string[]>(K.order(cat), []);
-export const saveOrder = (cat: string, ids: string[]) => setJSON(K.order(cat), ids);
+export async function saveOrder(cat: string, ids: string[]): Promise<void> {
+  await setJSON(K.order(cat), ids);
+  changed();
+}
 
 /** Applies a saved order; new items (not in the saved order) keep their default spot at the end. */
 export function applyOrder<T extends { id: string }>(items: T[], order: string[]): T[] {
@@ -61,7 +75,31 @@ export async function addCustomTone(pickedUri: string, pickedName: string, name:
   const tone: CustomTone = { id, name, file: `${id}.${ext}` };
   const list = await loadCustomTones();
   await setJSON(K.custom, [tone, ...list]);
+  changed();
   return tone;
+}
+
+/** Saves a voice recording as a WAV in Mine. It's normalized so it's as loud as the sirens. */
+export async function addRecordedTone(samples: Float32Array, sampleRate: number, name: string): Promise<CustomTone> {
+  let peak = 0;
+  for (let i = 0; i < samples.length; i++) peak = Math.max(peak, Math.abs(samples[i]));
+  const gain = peak > 0 ? 0.89 / peak : 1;
+  const out = new Float32Array(samples.length);
+  for (let i = 0; i < samples.length; i++) out[i] = samples[i] * gain;
+  const id = `c-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const file = new File(tonesDir(), `${id}.wav`);
+  await file.write(encodeWav(out, sampleRate));
+  const tone: CustomTone = { id, name, file: `${id}.wav`, duration: samples.length / sampleRate };
+  const list = await loadCustomTones();
+  await setJSON(K.custom, [tone, ...list]);
+  changed();
+  return tone;
+}
+
+export async function updateCustomTone(id: string, patch: Partial<Pick<CustomTone, 'name' | 'duration'>>): Promise<void> {
+  const list = await loadCustomTones();
+  await setJSON(K.custom, list.map((t) => (t.id === id ? { ...t, ...patch } : t)));
+  changed();
 }
 
 export async function deleteCustomTone(t: CustomTone): Promise<void> {
@@ -73,10 +111,12 @@ export async function deleteCustomTone(t: CustomTone): Promise<void> {
   }
   const list = await loadCustomTones();
   await setJSON(K.custom, list.filter((x) => x.id !== t.id));
+  changed();
 }
 
 export async function resetOrders(): Promise<void> {
   await AsyncStorage.multiRemove(['regular', 'dispatcher', 'custom'].map(K.order)).catch(() => {});
+  changed();
 }
 
 export async function resetFlashWarning(): Promise<void> {

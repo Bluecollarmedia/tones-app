@@ -7,12 +7,31 @@ export interface Settings {
   tapPlaying: 'restart' | 'stop'; // what tapping a playing sound does
   rapidMs: number; // hold-to-rapid-fire interval
   haptics: boolean;
-  hapticStrength: 'soft' | 'strong';
+  hapticStrength: 'soft' | 'medium' | 'strong';
+  emergencyLights: EmergencyLights; // Emergency flash pattern
+  discoLights: DiscoLights; // Disco flash pattern
   flashlight: boolean; // strobe the flashlight in Disco/Emergency
   emergencyBrightness: boolean; // max brightness in Emergency
   keepAwake: boolean; // keep the screen on while on the board
   hidden: string[]; // sound ids hidden from the board
 }
+
+export type EmergencyLights = 'police' | 'hyper' | 'strobe' | 'wigwag' | 'pulse';
+export type DiscoLights = 'beat' | 'strobe' | 'rainbow';
+
+export const EMERGENCY_LIGHTS: { key: EmergencyLights; label: string; note: string }[] = [
+  { key: 'police', label: 'Police', note: 'Quad flash left and right' },
+  { key: 'hyper', label: 'Hyper', note: 'Extra fast' },
+  { key: 'strobe', label: 'Strobe', note: 'Whole screen, red then blue' },
+  { key: 'wigwag', label: 'Wig-wag', note: 'Slow side to side' },
+  { key: 'pulse', label: 'Pulse', note: 'Smooth fade, easiest on the eyes' },
+];
+
+export const DISCO_LIGHTS: { key: DiscoLights; label: string }[] = [
+  { key: 'beat', label: 'Beat' },
+  { key: 'strobe', label: 'Strobe' },
+  { key: 'rainbow', label: 'Rainbow' },
+];
 
 export const DEFAULTS: Settings = {
   maxAtOnce: 3,
@@ -20,6 +39,8 @@ export const DEFAULTS: Settings = {
   rapidMs: 150,
   haptics: true,
   hapticStrength: 'strong',
+  emergencyLights: 'police',
+  discoLights: 'beat',
   flashlight: true,
   emergencyBrightness: true,
   keepAwake: false,

@@ -4,11 +4,10 @@
  *  - hold: rapid-fire retrigger every 150ms; let go to stop
  *  - ··· : share / move / delete
  */
-import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useRef } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { SirenDef } from '../audio/sirens';
-import { T } from '../theme';
+import { R, T } from '../theme';
 import { Glyph, Icon } from './ui';
 
 const HOLD_MS = 250;
@@ -16,19 +15,20 @@ const HOLD_MS = 250;
 interface Props {
   name: string;
   def?: SirenDef;
+  meta?: string;
   active: boolean;
   isNew?: boolean;
-  accent: { grad: readonly [string, string]; glow: string; glyph: string };
+  accent: string;
   width: number;
   rapidMs: number;
   onTrigger: () => void;
   /** Called on each rapid-fire repeat while held. */
   onRepeat: () => void;
   onStop: () => void;
-  onMenu: () => void;
+  onMenu?: () => void;
 }
 
-export function Tile({ name, def, active, isNew, accent, width, rapidMs, onTrigger, onRepeat, onStop, onMenu }: Props) {
+export function Tile({ name, def, meta, active, isNew, accent, width, rapidMs, onTrigger, onRepeat, onStop, onMenu }: Props) {
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const rapid = useRef<ReturnType<typeof setInterval> | null>(null);
   const press = useRef(new Animated.Value(0)).current;
@@ -63,43 +63,53 @@ export function Tile({ name, def, active, isNew, accent, width, rapidMs, onTrigg
     }
   };
 
-  const scale = press.interpolate({ inputRange: [0, 1], outputRange: [1, 0.94] });
+  const scale = press.interpolate({ inputRange: [0, 1], outputRange: [1, 0.95] });
 
   return (
-    <Animated.View style={{ width, padding: 5, transform: [{ scale }] }}>
+    <Animated.View style={{ width, transform: [{ scale }] }}>
       <Pressable
         onPressIn={onPressIn}
         onPressOut={onPressOut}
-        style={[styles.card, active && { shadowColor: accent.glow, shadowOpacity: 0.8, shadowRadius: 18, shadowOffset: { width: 0, height: 6 } }]}
+        style={[
+          styles.card,
+          active && { borderColor: accent, backgroundColor: T.elevated, shadowColor: accent, shadowOpacity: 0.35, shadowRadius: 12, shadowOffset: { width: 0, height: 0 } },
+        ]}
       >
-        {active && <LinearGradient colors={accent.grad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[StyleSheet.absoluteFill, { borderRadius: 18 }]} />}
         <View style={styles.top}>
-          <Glyph def={def} color={active ? '#fff' : accent.glyph} />
-          {isNew && !active ? <Text style={[styles.new, { color: accent.glyph }]}>NEW</Text> : null}
+          <Glyph def={def} color={active ? accent : T.muted} />
+          {isNew && !active ? <Text style={[styles.new, { color: accent }]}>NEW</Text> : null}
         </View>
-        <Text numberOfLines={2} style={styles.name}>
-          {name}
-        </Text>
+        <View>
+          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={styles.name}>
+            {name}
+          </Text>
+          {meta ? <Text style={styles.meta}>{meta}</Text> : null}
+        </View>
       </Pressable>
-      <Pressable onPress={onMenu} hitSlop={10} style={styles.menu}>
-        <Icon name="more" size={18} color={active ? 'rgba(255,255,255,0.85)' : T.dim} />
-      </Pressable>
+      {onMenu && (
+        <Pressable onPress={onMenu} hitSlop={12} style={styles.menu}>
+          <Icon name="more" size={16} color={T.muted} />
+        </Pressable>
+      )}
     </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
   card: {
-    height: 100,
-    borderRadius: 18,
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.1)',
-    padding: 12,
+    height: 82,
+    borderRadius: R.tile,
+    backgroundColor: T.surface,
+    borderWidth: 1,
+    borderColor: T.border,
+    paddingHorizontal: 12,
+    paddingTop: 13,
+    paddingBottom: 11,
     justifyContent: 'space-between',
   },
   top: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   new: { fontSize: 9, fontWeight: '800', letterSpacing: 0.8 },
-  name: { color: T.text, fontSize: 15, fontWeight: '600', letterSpacing: -0.2 },
-  menu: { position: 'absolute', top: 12, right: 14 },
+  name: { color: T.text, fontSize: 13.5, fontWeight: '600', letterSpacing: -0.1 },
+  meta: { color: T.muted, fontSize: 10.5, marginTop: 1 },
+  menu: { position: 'absolute', top: 10, right: 10 },
 });

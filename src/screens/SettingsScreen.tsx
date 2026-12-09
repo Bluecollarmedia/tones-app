@@ -1,129 +1,148 @@
-/** Settings: iOS-style grouped list with the app's neon accents. */
-import { type ReactNode, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+/** "Studio": the settings space, plus Manage Sounds sub-screens for show/hide and reordering. */
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Alert, PanResponder, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { DISPATCH_SIRENS, REGULAR_SIRENS } from '../audio/sirens';
-import { GlowBackground, Glyph, Icon, Pill } from '../components/ui';
+import { ALL_SIRENS, DISPATCH_SIRENS, REGULAR_SIRENS, type SirenDef } from '../audio/sirens';
+import { Btn, Chips, Eyebrow, Glyph, Icon, Toggle } from '../components/ui';
 import { buzz } from '../haptics';
-import { updateSettings, useSettings } from '../settings';
-import { resetFlashWarning, resetOrders } from '../store';
-import { T } from '../theme';
+import { DISCO_LIGHTS, EMERGENCY_LIGHTS, updateSettings, useSettings } from '../settings';
+import { applyOrder, loadOrder, resetFlashWarning, resetOrders, saveOrder, subscribeLibrary } from '../store';
+import { ACCENT, INSET, R, T } from '../theme';
 
-const TOTAL = REGULAR_SIRENS.length + DISPATCH_SIRENS.length;
+type Page = 'main' | 'regular' | 'dispatcher';
 
-export function SettingsScreen({ onClose, onOrderReset, onWarningReset }: { onClose: () => void; onOrderReset: () => void; onWarningReset: () => void }) {
-  const insets = useSafeAreaInsets();
+export function SettingsScreen({ onClose, onWarningReset }: { onClose: () => void; onWarningReset: () => void }) {
+  const [page, setPage] = useState<Page>('main');
+  if (page !== 'main') return <ManageSounds cat={page} onBack={() => setPage('main')} />;
+  return <Studio onClose={onClose} onWarningReset={onWarningReset} onManage={setPage} />;
+}
+
+// ---- Studio overview ------------------------------------------------------------
+
+function Studio({ onClose, onWarningReset, onManage }: { onClose: () => void; onWarningReset: () => void; onManage: (p: Page) => void }) {
   const s = useSettings();
-  const [showSounds, setShowSounds] = useState(false);
-
-  const toggleHidden = (id: string, show: boolean) =>
-    updateSettings({ hidden: show ? s.hidden.filter((x) => x !== id) : [...s.hidden, id] });
+  const insets = useSafeAreaInsets();
+  const shownOf = (defs: SirenDef[]) => defs.filter((d) => !s.hidden.includes(d.id)).length;
+  const pick = <K extends keyof typeof s>(key: K) => (v: (typeof s)[K]) => {
+    updateSettings({ [key]: v } as Partial<typeof s>);
+    buzz('light');
+  };
+  const lightNote = EMERGENCY_LIGHTS.find((l) => l.key === s.emergencyLights)?.note;
 
   return (
     <View style={styles.root}>
-      <GlowBackground intensity={0.2} />
-      <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
-        <Text style={styles.title}>Settings</Text>
-        <Pill label="Done" grad={[T.red, T.purple]} glow={T.red} height={38} onPress={onClose} />
-      </View>
+      <ScrollView contentContainerStyle={{ paddingTop: insets.top + 10, paddingBottom: insets.bottom + 30, paddingHorizontal: INSET }}>
+        <View style={styles.header}>
+          <View>
+            <Text style={styles.title}>Studio</Text>
+            <Eyebrow style={{ marginTop: 2 }}>PERSONALIZE YOUR EXPERIENCE</Eyebrow>
+          </View>
+          <Pressable onPress={onClose} hitSlop={10} style={styles.close}>
+            <Icon name="close" size={16} color={T.muted} />
+          </Pressable>
+        </View>
 
-      <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}>
-        <Section title="PLAYBACK" footer="Starting one more than this stops the oldest sound. The voice loop and Disco/Emergency soundtracks don't count.">
-          <Row label="Sounds at once">
-            <Stepper
-              value={s.maxAtOnce}
-              min={1}
-              max={6}
-              onChange={(v) => {
-                updateSettings({ maxAtOnce: v });
-                buzz('light');
-              }}
-            />
+        <Section title="PLAYBACK ENGINE" color={T.blue}>
+          <Row label="Simultaneous sounds" note="When you go over, the oldest one stops." stacked>
+            <Chips stretch options={[1, 2, 3, 4, 5, 6].map((n) => ({ key: n, label: String(n) }))} value={s.maxAtOnce} onChange={pick('maxAtOnce')} />
           </Row>
           <Row label="Tap a playing sound">
-            <Seg value={s.tapPlaying} options={[['restart', 'Restart'], ['stop', 'Stop']]} onChange={(v) => updateSettings({ tapPlaying: v })} />
+            <Chips
+              options={[
+                { key: 'restart', label: 'Restart' },
+                { key: 'stop', label: 'Stop' },
+              ]}
+              value={s.tapPlaying}
+              onChange={pick('tapPlaying')}
+            />
           </Row>
-          <Row label="Hold speed" last>
-            <Seg value={String(s.rapidMs)} options={[['220', 'Fast'], ['150', 'Faster'], ['80', 'Insane']]} onChange={(v) => updateSettings({ rapidMs: Number(v) })} />
-          </Row>
-        </Section>
-
-        <Section title="FEEL">
-          <Row label="Haptics">
-            <Toggle value={s.haptics} onChange={(v) => updateSettings({ haptics: v })} />
-          </Row>
-          <Row label="Haptic strength" last dim={!s.haptics}>
-            <Seg
-              value={s.hapticStrength}
-              options={[['soft', 'Soft'], ['strong', 'Strong']]}
-              onChange={(v) => {
-                updateSettings({ hapticStrength: v });
-                buzz('heavy');
-              }}
+          <Row label="Hold speed" note="Rapid-fire while you hold a button.">
+            <Chips
+              options={[
+                { key: 220, label: 'Fast' },
+                { key: 150, label: 'Faster' },
+                { key: 80, label: 'Insane' },
+              ]}
+              value={s.rapidMs}
+              onChange={pick('rapidMs')}
             />
           </Row>
         </Section>
 
-        <Section title="DISCO & EMERGENCY">
-          <Row label="Flashlight strobe">
-            <Toggle value={s.flashlight} onChange={(v) => updateSettings({ flashlight: v })} />
+        <Section title="HAPTICS & FEEDBACK">
+          <Row label="Pitch-synced haptics" note="The phone pulses with each sweep and step.">
+            <Toggle value={s.haptics} onChange={pick('haptics')} />
           </Row>
-          <Row label="Max brightness in Emergency">
-            <Toggle value={s.emergencyBrightness} onChange={(v) => updateSettings({ emergencyBrightness: v })} />
+          <Row label="Haptic intensity" dim={!s.haptics}>
+            <Chips
+              options={[
+                { key: 'soft', label: 'Soft' },
+                { key: 'medium', label: 'Medium' },
+                { key: 'strong', label: 'Strong' },
+              ]}
+              value={s.hapticStrength}
+              onChange={pick('hapticStrength')}
+            />
           </Row>
-          <ActionRow
+        </Section>
+
+        <Section title="MODES & EFFECTS">
+          <Row label="Emergency lights" note={lightNote} stacked>
+            <Chips stretch options={EMERGENCY_LIGHTS} value={s.emergencyLights} onChange={pick('emergencyLights')} accent={T.red} />
+          </Row>
+          <Row label="Disco lights" stacked>
+            <Chips stretch options={DISCO_LIGHTS} value={s.discoLights} onChange={pick('discoLights')} accent={T.violet} />
+          </Row>
+          <Row label="Flashlight strobe" note="iPhone limits how fast the flashlight can blink.">
+            <Toggle value={s.flashlight} onChange={pick('flashlight')} />
+          </Row>
+          <Row label="Maximum brightness" note="In Emergency. Your brightness comes back when you exit.">
+            <Toggle value={s.emergencyBrightness} onChange={pick('emergencyBrightness')} />
+          </Row>
+          <Row label="Keep screen on" note="On the main screen.">
+            <Toggle value={s.keepAwake} onChange={pick('keepAwake')} />
+          </Row>
+          <Row
             label="Show flashing-lights warning again"
-            last
             onPress={async () => {
               await resetFlashWarning();
               onWarningReset();
               Alert.alert('Done', "You'll see the warning next time you open Disco or Emergency.");
             }}
-          />
-        </Section>
-
-        <Section title="SCREEN">
-          <Row label="Keep screen on" last>
-            <Toggle value={s.keepAwake} onChange={(v) => updateSettings({ keepAwake: v })} />
+          >
+            <Icon name="chevron" size={16} color={T.muted} />
           </Row>
         </Section>
 
-        <Section title="BUTTONS" footer={`${TOTAL - s.hidden.length} of ${TOTAL} built-in sounds shown.`}>
-          <ActionRow label="Show or hide sounds" chevron={showSounds ? 'open' : 'closed'} onPress={() => setShowSounds((x) => !x)} />
-          {showSounds &&
-            [...REGULAR_SIRENS, ...DISPATCH_SIRENS].map((d) => (
-              <Row key={d.id} label={d.name} icon={<Glyph def={d} color={d.category === 'dispatcher' ? T.amber : T.red2} width={30} height={14} />}>
-                <Toggle value={!s.hidden.includes(d.id)} onChange={(v) => toggleHidden(d.id, v)} />
-              </Row>
-            ))}
-          <ActionRow
+        <Section title="SOUND LIBRARY">
+          <Row label="Manage sirens" onPress={() => onManage('regular')}>
+            <Value text={`${shownOf(REGULAR_SIRENS)} of ${REGULAR_SIRENS.length} shown`} chevron />
+          </Row>
+          <Row label="Manage dispatch" onPress={() => onManage('dispatcher')}>
+            <Value text={`${shownOf(DISPATCH_SIRENS)} of ${DISPATCH_SIRENS.length} shown`} chevron />
+          </Row>
+          <Row
             label="Reset button order"
-            last
             onPress={() =>
               Alert.alert('Reset button order?', 'Puts every button back in its original spot.', [
                 { text: 'Cancel', style: 'cancel' },
-                {
-                  text: 'Reset',
-                  style: 'destructive',
-                  onPress: async () => {
-                    await resetOrders();
-                    onOrderReset();
-                  },
-                },
+                { text: 'Reset', style: 'destructive', onPress: () => resetOrders() },
               ])
             }
-          />
+          >
+            <Icon name="chevron" size={16} color={T.muted} />
+          </Row>
         </Section>
 
-        <Section title="ABOUT">
+        <Section title="ABOUT TONES">
           <Row label="Built-in sounds">
-            <Text style={styles.value}>{TOTAL}</Text>
+            <Value text={String(ALL_SIRENS.length)} />
           </Row>
           <Row label="Works offline">
-            <Text style={styles.value}>Yes</Text>
+            <Value text="Yes, everything is made on the phone" />
           </Row>
-          <Row label="Version" last>
-            <Text style={styles.value}>1.0</Text>
+          <Row label="Version">
+            <Value text="1.0" />
           </Row>
         </Section>
       </ScrollView>
@@ -131,92 +150,237 @@ export function SettingsScreen({ onClose, onOrderReset, onWarningReset }: { onCl
   );
 }
 
-// ---- building blocks ---------------------------------------------------------
-
-function Section({ title, footer, children }: { title: string; footer?: string; children: ReactNode }) {
+function Section({ title, color = T.muted, children }: { title: string; color?: string; children: ReactNode }) {
   return (
     <View style={styles.section}>
-      <Text style={styles.sectionTitle}>{title}</Text>
-      <View style={styles.group}>{children}</View>
-      {footer ? <Text style={styles.footer}>{footer}</Text> : null}
+      <Eyebrow color={color} style={{ marginBottom: 8, marginLeft: 2 }}>
+        {title}
+      </Eyebrow>
+      <View style={{ gap: 6 }}>{children}</View>
     </View>
   );
 }
 
-function Row({ label, children, last, dim, icon }: { label: string; children: ReactNode; last?: boolean; dim?: boolean; icon?: ReactNode }) {
-  return (
-    <View style={[styles.row, !last && styles.rowLine, dim && { opacity: 0.4 }]} pointerEvents={dim ? 'none' : 'auto'}>
-      <View style={styles.rowLeft}>
-        {icon}
-        <Text style={styles.label}>{label}</Text>
+function Row({ label, note, children, onPress, stacked, dim }: { label: string; note?: string; children?: ReactNode; onPress?: () => void; stacked?: boolean; dim?: boolean }) {
+  const body = (
+    <View style={[styles.row, stacked && { flexDirection: 'column', alignItems: 'stretch', gap: 10 }, dim && { opacity: 0.45 }]}>
+      <View style={stacked ? undefined : { flex: 1, paddingRight: 10 }}>
+        <Text style={styles.rowLabel}>{label}</Text>
+        {note ? <Text style={styles.rowNote}>{note}</Text> : null}
       </View>
       {children}
     </View>
   );
-}
-
-function ActionRow({ label, onPress, last, chevron }: { label: string; onPress: () => void; last?: boolean; chevron?: 'open' | 'closed' }) {
+  if (!onPress) return body;
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [styles.row, !last && styles.rowLine, pressed && { backgroundColor: 'rgba(255,255,255,0.06)' }]}>
-      <Text style={[styles.label, { color: chevron ? T.text : T.red }]}>{label}</Text>
-      {chevron ? (
-        <View style={{ transform: [{ rotate: chevron === 'open' ? '90deg' : '0deg' }] }}>
-          <Icon name="chevron" size={18} color={T.dim} />
-        </View>
-      ) : null}
+    <Pressable onPress={onPress} style={({ pressed }) => pressed && { opacity: 0.7 }}>
+      {body}
     </Pressable>
   );
 }
 
-function Toggle({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
-  return <Switch value={value} onValueChange={onChange} trackColor={{ true: T.red, false: 'rgba(120,120,128,0.32)' }} thumbColor="#fff" {...({ activeThumbColor: "#fff" } as object)} ios_backgroundColor="rgba(120,120,128,0.32)" />;
-}
-
-function Stepper({ value, min, max, onChange }: { value: number; min: number; max: number; onChange: (v: number) => void }) {
+function Value({ text, chevron }: { text: string; chevron?: boolean }) {
   return (
-    <View style={styles.stepper}>
-      <Pressable style={styles.stepBtn} disabled={value <= min} onPress={() => onChange(value - 1)}>
-        <Text style={[styles.stepText, value <= min && { opacity: 0.3 }]}>−</Text>
-      </Pressable>
-      <Text style={styles.stepValue}>{value}</Text>
-      <Pressable style={styles.stepBtn} disabled={value >= max} onPress={() => onChange(value + 1)}>
-        <Text style={[styles.stepText, value >= max && { opacity: 0.3 }]}>+</Text>
-      </Pressable>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1 }}>
+      <Text style={styles.value} numberOfLines={1}>
+        {text}
+      </Text>
+      {chevron && <Icon name="chevron" size={16} color={T.muted} />}
     </View>
   );
 }
 
-function Seg<V extends string>({ value, options, onChange }: { value: V; options: [V, string][]; onChange: (v: V) => void }) {
+// ---- Manage sounds: search, show/hide, drag to reorder ---------------------------------
+
+const ROW_H = 52;
+const STRIDE = ROW_H + 6;
+
+function ManageSounds({ cat, onBack }: { cat: 'regular' | 'dispatcher'; onBack: () => void }) {
+  const s = useSettings();
+  const insets = useSafeAreaInsets();
+  const defs = cat === 'regular' ? REGULAR_SIRENS : DISPATCH_SIRENS;
+  const accent = ACCENT[cat];
+  const [order, setOrder] = useState<string[]>([]);
+  const [query, setQuery] = useState('');
+  const [drag, setDrag] = useState<{ id: string; from: number; dy: number } | null>(null);
+
+  useEffect(() => {
+    const load = () => loadOrder(cat).then(setOrder);
+    load();
+    return subscribeLibrary(load);
+  }, [cat]);
+
+  const list = useMemo(() => applyOrder(defs, order), [defs, order]);
+  const q = query.trim().toLowerCase();
+  const shown = q ? list.filter((d) => d.name.toLowerCase().includes(q)) : list;
+  const visibleCount = defs.filter((d) => !s.hidden.includes(d.id)).length;
+  const target = drag ? Math.max(0, Math.min(list.length - 1, drag.from + Math.round(drag.dy / STRIDE))) : -1;
+
+  const setHidden = (ids: string[], hide: boolean) => {
+    const set = new Set(s.hidden);
+    ids.forEach((id) => (hide ? set.add(id) : set.delete(id)));
+    updateSettings({ hidden: [...set] });
+    buzz('light');
+  };
+
+  const endDrag = (id: string, dy: number) => {
+    const from = list.findIndex((d) => d.id === id);
+    const to = Math.max(0, Math.min(list.length - 1, from + Math.round(dy / STRIDE)));
+    setDrag(null);
+    if (to === from) return;
+    const ids = list.map((d) => d.id);
+    ids.splice(to, 0, ids.splice(from, 1)[0]);
+    setOrder(ids);
+    saveOrder(cat, ids);
+    buzz('medium');
+  };
+
+  const offsetFor = (i: number) => {
+    if (!drag) return 0;
+    if (i === drag.from) return drag.dy;
+    if (drag.from < target && i > drag.from && i <= target) return -STRIDE;
+    if (target < drag.from && i >= target && i < drag.from) return STRIDE;
+    return 0;
+  };
+
   return (
-    <View style={styles.seg}>
-      {options.map(([v, label]) => (
-        <Pressable key={v} onPress={() => onChange(v)} style={[styles.segItem, value === v && styles.segOn]}>
-          <Text style={[styles.segText, value === v && { color: '#fff' }]}>{label}</Text>
+    <View style={styles.root}>
+      <ScrollView scrollEnabled={!drag} contentContainerStyle={{ paddingTop: insets.top + 10, paddingBottom: insets.bottom + 30, paddingHorizontal: INSET }}>
+        <Pressable onPress={onBack} hitSlop={10} style={styles.back}>
+          <Icon name="back" size={18} color={T.blue} />
+          <Text style={styles.backText}>Studio</Text>
         </Pressable>
-      ))}
+        <Text style={styles.title}>{cat === 'regular' ? 'Manage sirens' : 'Manage dispatch'}</Text>
+        <Eyebrow style={{ marginTop: 2 }}>{`${visibleCount} OF ${defs.length} SHOWN • ${q ? 'CLEAR SEARCH TO REORDER' : 'DRAG ≡ TO REORDER'}`}</Eyebrow>
+
+        <View style={styles.search}>
+          <Icon name="search" size={16} color={T.muted} />
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Search sounds"
+            placeholderTextColor={T.muted}
+            style={styles.searchInput}
+            autoCorrect={false}
+            clearButtonMode="while-editing"
+          />
+        </View>
+        <View style={styles.bulk}>
+          <Btn label="Show all" height={40} style={{ flex: 1 }} textColor={T.blue} onPress={() => setHidden(defs.map((d) => d.id), false)} />
+          <Btn label="Hide all" height={40} style={{ flex: 1 }} textColor={T.muted} onPress={() => setHidden(defs.map((d) => d.id), true)} />
+        </View>
+
+        <View>
+          {shown.map((d) => {
+            const i = list.indexOf(d);
+            const hidden = s.hidden.includes(d.id);
+            const dragging = drag?.id === d.id;
+            return (
+              <View
+                key={d.id}
+                style={[
+                  styles.mRow,
+                  { transform: [{ translateY: q ? 0 : offsetFor(i) }], zIndex: dragging ? 10 : 0 },
+                  dragging && { backgroundColor: T.elevated, borderColor: accent, shadowColor: '#000', shadowOpacity: 0.6, shadowRadius: 12 },
+                ]}
+              >
+                {q ? (
+                  <View style={styles.handle} />
+                ) : (
+                  <DragHandle
+                    onStart={() => {
+                      buzz('rigid');
+                      setDrag({ id: d.id, from: i, dy: 0 });
+                    }}
+                    onMove={(dy) => setDrag((p) => (p ? { ...p, dy } : p))}
+                    onEnd={(dy) => endDrag(d.id, dy)}
+                  />
+                )}
+                <Glyph def={d} color={hidden ? '#3A4556' : accent} width={34} height={14} />
+                <Text style={[styles.mName, hidden && { color: T.muted }]} numberOfLines={1}>
+                  {d.name}
+                </Text>
+                <Toggle value={!hidden} onChange={(v) => setHidden([d.id], !v)} />
+              </View>
+            );
+          })}
+          {shown.length === 0 && <Text style={styles.none}>No sounds match "{query}".</Text>}
+        </View>
+      </ScrollView>
+    </View>
+  );
+}
+
+function DragHandle({ onStart, onMove, onEnd }: { onStart: () => void; onMove: (dy: number) => void; onEnd: (dy: number) => void }) {
+  const cb = useRef({ onStart, onMove, onEnd });
+  cb.current = { onStart, onMove, onEnd };
+  const pan = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderGrant: () => cb.current.onStart(),
+      onPanResponderMove: (_, g) => cb.current.onMove(g.dy),
+      onPanResponderRelease: (_, g) => cb.current.onEnd(g.dy),
+      onPanResponderTerminate: (_, g) => cb.current.onEnd(g.dy),
+    }),
+  ).current;
+  return (
+    <View {...pan.panHandlers} style={styles.handle} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+      <Icon name="handle" size={18} color={T.muted} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: T.bg },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingBottom: 8 },
-  title: { color: T.text, fontSize: 34, fontWeight: '800', letterSpacing: -0.6 },
-  section: { marginTop: 22, paddingHorizontal: 16 },
-  sectionTitle: { color: T.dim, fontSize: 13, marginLeft: 16, marginBottom: 7, letterSpacing: 0.3 },
-  group: { backgroundColor: 'rgba(44,44,46,0.75)', borderRadius: 14, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.1)' },
-  footer: { color: T.dim, fontSize: 13, marginTop: 7, marginHorizontal: 16, lineHeight: 18 },
-  row: { minHeight: 50, paddingHorizontal: 16, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  rowLine: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(84,84,88,0.65)' },
-  rowLeft: { flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 1 },
-  label: { color: T.text, fontSize: 16, flexShrink: 1 },
-  value: { color: T.dim, fontSize: 16 },
-  stepper: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(118,118,128,0.24)', borderRadius: 9 },
-  stepBtn: { width: 40, height: 32, alignItems: 'center', justifyContent: 'center' },
-  stepText: { color: T.text, fontSize: 20, fontWeight: '500' },
-  stepValue: { color: T.text, fontSize: 16, fontWeight: '700', minWidth: 22, textAlign: 'center' },
-  seg: { flexDirection: 'row', backgroundColor: 'rgba(118,118,128,0.24)', borderRadius: 9, padding: 2 },
-  segItem: { paddingHorizontal: 11, paddingVertical: 6, borderRadius: 7 },
-  segOn: { backgroundColor: '#636366' },
-  segText: { color: T.dim2, fontSize: 13, fontWeight: '600' },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
+  title: { color: T.text, fontSize: 32, fontWeight: '700', letterSpacing: -0.5 },
+  close: { width: 36, height: 36, borderRadius: 18, backgroundColor: T.elevated, borderWidth: 1, borderColor: T.border, alignItems: 'center', justifyContent: 'center' },
+  section: { marginTop: 22 },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 52,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    backgroundColor: T.surface,
+    borderRadius: R.row,
+    borderWidth: 1,
+    borderColor: T.border,
+  },
+  rowLabel: { color: T.text, fontSize: 15, fontWeight: '600' },
+  rowNote: { color: T.muted, fontSize: 12, marginTop: 2, lineHeight: 16 },
+  value: { color: T.muted, fontSize: 13.5, fontWeight: '500' },
+  back: { flexDirection: 'row', alignItems: 'center', gap: 2, marginBottom: 10, alignSelf: 'flex-start' },
+  backText: { color: T.blue, fontSize: 16, fontWeight: '500' },
+  search: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    height: 42,
+    marginTop: 18,
+    paddingHorizontal: 12,
+    backgroundColor: T.surface,
+    borderRadius: R.control,
+    borderWidth: 1,
+    borderColor: T.border,
+  },
+  searchInput: { flex: 1, color: T.text, fontSize: 15, height: 42 },
+  bulk: { flexDirection: 'row', gap: 8, marginTop: 10, marginBottom: 16 },
+  mRow: {
+    height: ROW_H,
+    marginBottom: STRIDE - ROW_H,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingRight: 12,
+    backgroundColor: T.surface,
+    borderRadius: R.row,
+    borderWidth: 1,
+    borderColor: T.border,
+  },
+  handle: { width: 40, height: ROW_H, alignItems: 'center', justifyContent: 'center' },
+  mName: { flex: 1, color: T.text, fontSize: 15, fontWeight: '600' },
+  none: { color: T.muted, textAlign: 'center', marginTop: 20 },
 });

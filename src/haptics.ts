@@ -19,12 +19,14 @@ const STYLE: Record<HapticStyle, Haptics.ImpactFeedbackStyle> = {
   rigid: Haptics.ImpactFeedbackStyle.Rigid,
 };
 
-const SOFTER: Record<HapticStyle, HapticStyle> = { heavy: 'medium', rigid: 'light', medium: 'light', light: 'light' };
+const SOFT: Record<HapticStyle, HapticStyle> = { heavy: 'light', rigid: 'light', medium: 'light', light: 'light' };
+const MEDIUM: Record<HapticStyle, HapticStyle> = { heavy: 'medium', rigid: 'light', medium: 'light', light: 'light' };
 
 export function buzz(style: HapticStyle = 'medium'): void {
   const s = getSettings();
   if (!s.haptics) return;
-  Haptics.impactAsync(STYLE[s.hapticStrength === 'soft' ? SOFTER[style] : style]).catch(() => {});
+  const mapped = s.hapticStrength === 'soft' ? SOFT[style] : s.hapticStrength === 'medium' ? MEDIUM[style] : style;
+  Haptics.impactAsync(STYLE[mapped]).catch(() => {});
 }
 
 function tick() {

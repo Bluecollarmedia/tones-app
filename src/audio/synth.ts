@@ -522,7 +522,10 @@ export interface ShapePoint {
 /** The siren's real pitch curve, sampled for drawing a small glyph on its button. */
 export function shapeOf(def: SirenDef, n = 48): ShapePoint[] {
   const segs: { pattern: Pattern; times: number }[] =
-    def.type === 'seq' ? def.parts : [{ pattern: def as unknown as Pattern, times: 2 }];
+    def.type === 'seq'
+      ? def.parts
+      : // Same time window for every sound, so a fast yelp shows many waves and a slow wail one.
+        [{ pattern: def as unknown as Pattern, times: Math.max(0.85, Math.min(6, 3.2 / patternDuration(def as unknown as Pattern, 1))) }];
   const durs = segs.map((s) => patternDuration(s.pattern, 1) * s.times);
   const total = durs.reduce((a, b) => a + b, 0);
   const raw: { f: number; on: boolean }[] = [];
@@ -533,10 +536,10 @@ export function shapeOf(def: SirenDef, n = 48): ShapePoint[] {
     const p = segs[k].pattern;
     const cyc = patternDuration(p, 1);
     const x = (t % cyc) / cyc;
-    if (p.type === 'chord') raw.push({ f: p.freqs[0], on: p.pulseRate ? x < 0.5 : true });
+    if (p.type === 'chord') raw.push({ f: Math.max(40, p.freqs[0]), on: p.pulseRate ? x < 0.5 : true });
     else {
       const { f, g } = patternAt(p, x);
-      raw.push({ f, on: g > 0.5 });
+      raw.push({ f: Math.max(40, f), on: g > 0.5 });
     }
   }
   const logs = raw.map((r) => Math.log(r.f));

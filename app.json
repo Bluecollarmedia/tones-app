@@ -21,7 +21,12 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.bluecollarmedia.tones"
+      "package": "com.bluecollarmedia.tones",
+      "permissions": [
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+        "android.permission.CAMERA"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -45,6 +50,12 @@
       "expo-sharing"
     ],
     "scheme": "tones",
-    "backgroundColor": "#07080c"
+    "backgroundColor": "#07080c",
+    "owner": "abbacohen",
+    "extra": {
+      "eas": {
+        "projectId": "91e2afdb-62e0-42d5-8dea-9ad60ed1e3c4"
+      }
+    }
   }
 }

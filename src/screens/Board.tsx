@@ -1,11 +1,11 @@
-/** The main siren board: tabs, tile grid, controls, and the bottom dock. */
-import Slider from '@react-native-community/slider';
+/** The main board, styled as a siren control head. */
 import * as DocumentPicker from 'expo-document-picker';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActionSheetIOS, Alert, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ActionSheetIOS, Alert, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { engine } from '../audio/engine';
-import { DISPATCH_SIRENS, REGULAR_SIRENS, type SirenDef } from '../audio/sirens';
+import { DISPATCH_SIRENS, findSiren, REGULAR_SIRENS, type SirenDef } from '../audio/sirens';
+import { Hazard, Key, Lcd, Led, LevelBar, MONO, PanelLabel, Screws } from '../components/hw';
 import { Tile } from '../components/Tile';
 import { buzz, hapticsEnabled, setHapticsEnabled } from '../haptics';
 import { shareFile, shareSiren } from '../share';
@@ -20,14 +20,14 @@ import {
   saveOrder,
   type CustomTone,
 } from '../store';
-import { C } from '../theme';
+import { HW } from '../theme';
 
 type Tab = 'regular' | 'dispatcher' | 'custom';
 
-const TABS: { key: Tab; label: string; accent: string }[] = [
-  { key: 'regular', label: 'Sirens', accent: C.red },
-  { key: 'dispatcher', label: 'Dispatch', accent: C.amber },
-  { key: 'custom', label: 'Custom', accent: C.blue },
+const TABS: { key: Tab; label: string; section: string; led: string }[] = [
+  { key: 'regular', label: 'Siren', section: 'SIREN TONES', led: HW.red },
+  { key: 'dispatcher', label: 'Dispatch', section: 'DISPATCH TONES', led: HW.amber },
+  { key: 'custom', label: 'Custom', section: 'CUSTOM TONES', led: HW.blue },
 ];
 
 interface Props {
@@ -56,19 +56,22 @@ export function Board({ onDisco, onEmergency }: Props) {
     })();
   }, []);
 
-  const accent = TABS.find((t) => t.key === tab)!.accent;
+  const led = TABS.find((t) => t.key === tab)!.led;
   const cols = width > 700 ? 5 : 3;
-  const tileW = (width - 20) / cols;
+  const tileW = (width - 28) / cols;
+  const [loopState, setLoopState] = useState(engine.voiceLoopState());
+  useEffect(() => engine.subscribe(() => setLoopState(engine.voiceLoopState())), []);
+  const nameOf = (id: string) => findSiren(id)?.name ?? custom.find((c) => c.id === id)?.name ?? 'CUSTOM';
 
-  type Item = { id: string; name: string; icon: string; isNew?: boolean; def?: SirenDef; tone?: CustomTone };
+  type Item = { id: string; name: string; isNew?: boolean; def?: SirenDef; tone?: CustomTone };
   const items: Item[] = useMemo(() => {
     if (tab === 'custom') {
-      const list = custom.map((t) => ({ id: t.id, name: t.name, icon: '🎵', tone: t }));
+      const list = custom.map((t) => ({ id: t.id, name: t.name, tone: t }));
       return applyOrder(list, orders.custom);
     }
     const defs = tab === 'regular' ? REGULAR_SIRENS : DISPATCH_SIRENS;
     return applyOrder(
-      defs.map((d) => ({ id: d.id, name: d.name, icon: d.icon, isNew: d.isNew, def: d })),
+      defs.map((d) => ({ id: d.id, name: d.name, isNew: d.isNew, def: d })),
       orders[tab],
     );
   }, [tab, custom, orders]);
@@ -163,73 +166,91 @@ export function Board({ onDisco, onEmergency }: Props) {
     if (next) buzz('heavy');
   };
 
-  return (
-    <View style={[styles.root, { paddingTop: insets.top + 6 }]}>
-      <Text style={styles.brand}>
-        <Text style={{ color: C.red }}>●</Text> TONES <Text style={{ color: C.blue }}>●</Text>
-      </Text>
+  const tabInfo = TABS.find((t) => t.key === tab)!;
+  const lcdMain = active.length ? active.map((id) => nameOf(id).toUpperCase()).join(' + ') : 'STANDBY';
+  const lcdSub = `SPD ${speed2x ? '2X' : '1X'}  VOL ${String(Math.round(volume * 100)).padStart(3, ' ')}%  HAPTIC ${haptics ? 'ON ' : 'OFF'}${loopState === 'playing' ? '  PA LOOP' : ''}`;
 
-      <View style={styles.controls}>
-        <Pressable style={[styles.chip, speed2x && { backgroundColor: C.amber }]} onPress={toggle2x}>
-          <Text style={[styles.chipText, speed2x && { color: '#000' }]}>2X</Text>
-        </Pressable>
-        <Pressable style={[styles.chip, haptics && { backgroundColor: C.green }]} onPress={toggleHaptics}>
-          <Text style={[styles.chipText, haptics && { color: '#000' }]}>📳</Text>
-        </Pressable>
-        <Slider
-          style={styles.slider}
-          minimumValue={0}
-          maximumValue={1}
-          value={volume}
-          onValueChange={(v) => {
-            setVolume(v);
-            engine.setVolume(v);
-          }}
-          minimumTrackTintColor={accent}
-          maximumTrackTintColor={C.tileBorder}
-          thumbTintColor="#fff"
-        />
-        <Pressable
-          style={[styles.stop, active.length > 0 && { backgroundColor: C.red }]}
-          onPress={() => {
-            engine.stopAll();
-            buzz('heavy');
-          }}
-        >
-          <Text style={styles.stopText}>STOP</Text>
-        </Pressable>
+  return (
+    <View style={[styles.root, { paddingTop: insets.top + 4 }]}>
+      <View style={styles.head}>
+        <Screws />
+        <View style={styles.brandRow}>
+          <View>
+            <Text style={styles.brand}>TONES</Text>
+            <Text style={styles.model}>SC-3 SIREN CONTROL</Text>
+          </View>
+          <View style={styles.pwr}>
+            <Led on color={HW.green} size={6} />
+            <Text style={styles.pwrText}>PWR</Text>
+          </View>
+        </View>
+
+        <Lcd lines={[lcdMain, lcdSub]} />
+
+        <View style={styles.controls}>
+          <Key label="2X" led={HW.amber} lit={speed2x} height={44} style={styles.ctrlKey} onPress={toggle2x} />
+          <Key label="Haptic" led={HW.green} lit={haptics} height={44} size={10} style={styles.ctrlKey} onPress={toggleHaptics} />
+          <View style={styles.vol}>
+            <Text style={styles.volLabel}>VOL</Text>
+            <LevelBar
+              value={volume}
+              onChange={(v) => {
+                setVolume(v);
+                engine.setVolume(v);
+              }}
+            />
+          </View>
+        </View>
+
+        <View style={styles.banks}>
+          {TABS.map((t) => (
+            <Key
+              key={t.key}
+              label={t.label}
+              led={t.led}
+              lit={tab === t.key}
+              height={40}
+              size={10}
+              fit
+              style={{ flex: 1 }}
+              onPress={() => {
+                setTab(t.key);
+                buzz('light');
+              }}
+            />
+          ))}
+          <Key
+            label="All off"
+            danger
+            height={40}
+            size={10}
+            fit
+            style={{ flex: 1 }}
+            onPress={() => {
+              engine.stopAll();
+              buzz('heavy');
+            }}
+          />
+        </View>
       </View>
 
-      <View style={styles.tabs}>
-        {TABS.map((t) => (
-          <Pressable
-            key={t.key}
-            style={[styles.tab, tab === t.key && { borderBottomColor: t.accent }]}
-            onPress={() => {
-              setTab(t.key);
-              buzz('light');
-            }}
-          >
-            <Text style={[styles.tabText, tab === t.key && { color: C.text }]}>{t.label}</Text>
-          </Pressable>
-        ))}
+      <View style={styles.sectionPad}>
+        <PanelLabel text={tabInfo.section} right={tab === 'custom' ? 'STORED ON PHONE' : 'TAP START · HOLD RAPID'} />
       </View>
 
       <ScrollView contentContainerStyle={styles.grid}>
         {tab === 'custom' && (
-          <Pressable style={[styles.add, { width: tileW - 10 }]} onPress={addCustom}>
-            <Text style={styles.addPlus}>＋</Text>
-            <Text style={styles.addText}>Add custom siren</Text>
-          </Pressable>
+          <View style={{ width: tileW, padding: 4 }}>
+            <Key label="+ Add tone" led={HW.blue} height={70} onPress={addCustom} />
+          </View>
         )}
         {items.map((it) => (
           <Tile
             key={it.id}
             name={it.name}
-            icon={it.icon}
             isNew={it.isNew}
             active={active.includes(it.id)}
-            accent={accent}
+            led={led}
             width={tileW}
             onTrigger={() => trigger(it)}
             onStop={() => engine.stop(it.id)}
@@ -237,24 +258,22 @@ export function Board({ onDisco, onEmergency }: Props) {
           />
         ))}
         {tab === 'custom' && custom.length === 0 && (
-          <Text style={styles.empty}>Add your own siren sounds. They're stored on this phone and work offline.</Text>
+          <Text style={styles.empty}>NO CUSTOM TONES. ADD AN AUDIO FILE; IT STAYS ON THIS PHONE AND WORKS OFFLINE.</Text>
         )}
       </ScrollView>
 
-      <Dock bottom={insets.bottom} onDisco={onDisco} onEmergency={onEmergency} />
+      <Dock bottom={insets.bottom} loopState={loopState} onDisco={onDisco} onEmergency={onEmergency} />
     </View>
   );
 }
 
-/** Bottom dock: dispatch voice loop, Disco, Emergency. */
-function Dock({ bottom, onDisco, onEmergency }: { bottom: number; onDisco: () => void; onEmergency: () => void }) {
+/** Bottom panel: PA voice loop and the two full-screen modes. */
+function Dock({ bottom, loopState, onDisco, onEmergency }: { bottom: number; loopState: 'none' | 'playing' | 'paused'; onDisco: () => void; onEmergency: () => void }) {
   const [rec, setRec] = useState<'idle' | 'starting' | 'recording'>('idle');
-  const [loopState, setLoopState] = useState(engine.voiceLoopState());
   const [secs, setSecs] = useState(0);
   const startedAt = useRef(0);
   const releasedEarly = useRef(false);
 
-  useEffect(() => engine.subscribe(() => setLoopState(engine.voiceLoopState())), []);
   useEffect(() => {
     if (rec !== 'recording') return;
     const t = setInterval(() => setSecs(Math.floor((Date.now() - startedAt.current) / 1000)), 250);
@@ -274,7 +293,7 @@ function Dock({ bottom, onDisco, onEmergency }: { bottom: number; onDisco: () =>
     const ok = await engine.startRecording();
     if (!ok) {
       setRec('idle');
-      Alert.alert('Microphone needed', 'Allow microphone access in Settings to record a dispatch loop.');
+      Alert.alert('Microphone needed', 'Allow microphone access in Settings to record a PA loop.');
       return;
     }
     startedAt.current = Date.now();
@@ -288,61 +307,57 @@ function Dock({ bottom, onDisco, onEmergency }: { bottom: number; onDisco: () =>
     else if (rec === 'recording') finish();
   };
 
-  const recLabel =
-    rec === 'recording' ? `● Recording ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}` : loopState === 'none' ? '🎙️ Hold to record' : '🎙️ Re-record';
+  const recSub = rec === 'recording' ? `rec ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}` : 'hold to record';
 
   return (
     <View style={[styles.dock, { paddingBottom: bottom + 8 }]}>
       <View style={styles.dockRow}>
-        <Pressable style={[styles.dockBtn, styles.recBtn, rec === 'recording' && { backgroundColor: C.red }]} onPressIn={onRecordIn} onPressOut={onRecordOut}>
-          <Text style={styles.dockText}>{recLabel}</Text>
-        </Pressable>
-        {loopState !== 'none' && rec === 'idle' && (
-          <>
-            <Pressable style={styles.smallBtn} onPress={() => engine.toggleVoiceLoop()}>
-              <Text style={styles.dockText}>{loopState === 'playing' ? '⏸' : '▶️'}</Text>
-            </Pressable>
-            <Pressable style={styles.smallBtn} onPress={() => engine.discardVoiceLoop()}>
-              <Text style={styles.dockText}>🗑</Text>
-            </Pressable>
-          </>
-        )}
+        <View style={{ flex: 1.4 }}>
+          <Text style={styles.dockLabel}>PA</Text>
+          <View style={styles.row}>
+            <Key label="PA Rec" sub={recSub} led={HW.red} lit={rec === 'recording'} height={52} size={12} style={{ flex: 1.3 }} onPressIn={onRecordIn} onPressOut={onRecordOut} />
+            <Key
+              label={loopState === 'paused' ? 'Play' : 'Loop'}
+              led={HW.green}
+              lit={loopState === 'playing'}
+              height={52}
+              size={11}
+              style={{ flex: 1 }}
+              onPress={() => engine.toggleVoiceLoop()}
+            />
+            <Key label="Clr" height={52} size={11} style={{ flex: 0.8 }} onPress={() => engine.discardVoiceLoop()} />
+          </View>
+        </View>
       </View>
-      <View style={styles.dockRow}>
-        <Pressable style={[styles.dockBtn, styles.mode, { backgroundColor: '#5b21b6' }]} onPress={onDisco}>
-          <Text style={styles.modeText}>🪩 DISCO</Text>
-        </Pressable>
-        <Pressable style={[styles.dockBtn, styles.mode, { backgroundColor: '#b3001b' }]} onPress={onEmergency}>
-          <Text style={styles.modeText}>🚨 EMERGENCY</Text>
-        </Pressable>
+      <Text style={styles.dockLabel}>MODES</Text>
+      <View style={styles.row}>
+        <Key label="Disco" sub="strobe + beat" led={HW.magenta} height={58} size={14} style={{ flex: 1 }} onPress={onDisco} />
+        <Hazard style={{ flex: 1.2 }}>
+          <Key label="Emergency" sub="code 3" danger height={50} size={14} onPress={onEmergency} />
+        </Hazard>
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: C.bg },
-  brand: { color: C.text, fontSize: 26, fontWeight: '900', letterSpacing: 6, textAlign: 'center', marginBottom: 8 },
-  controls: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, gap: 8 },
-  chip: { backgroundColor: C.tile, borderRadius: 12, paddingHorizontal: 12, height: 40, justifyContent: 'center', borderWidth: 1, borderColor: C.tileBorder },
-  chipText: { color: C.text, fontWeight: '900', fontSize: 15 },
-  slider: { flex: 1, height: 40 },
-  stop: { backgroundColor: C.tile, borderRadius: 12, paddingHorizontal: 16, height: 40, justifyContent: 'center', borderWidth: 1, borderColor: C.red },
-  stopText: { color: '#fff', fontWeight: '900', letterSpacing: 1 },
-  tabs: { flexDirection: 'row', marginTop: 10, borderBottomWidth: 1, borderBottomColor: C.tileBorder },
-  tab: { flex: 1, alignItems: 'center', paddingVertical: 12, borderBottomWidth: 3, borderBottomColor: 'transparent' },
-  tabText: { color: C.dim, fontWeight: '800', fontSize: 15 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', padding: 5, paddingBottom: 20 },
-  add: { aspectRatio: 1, margin: 5, borderRadius: 18, borderWidth: 2, borderStyle: 'dashed', borderColor: C.blue, alignItems: 'center', justifyContent: 'center' },
-  addPlus: { color: C.blue, fontSize: 34, fontWeight: '300' },
-  addText: { color: C.blue, fontWeight: '700', fontSize: 12, textAlign: 'center' },
-  empty: { color: C.dim, textAlign: 'center', width: '100%', marginTop: 20, paddingHorizontal: 30 },
-  dock: { backgroundColor: C.panel, borderTopWidth: 1, borderTopColor: C.tileBorder, paddingTop: 8, paddingHorizontal: 10, gap: 8 },
-  dockRow: { flexDirection: 'row', gap: 8 },
-  dockBtn: { flex: 1, height: 50, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  recBtn: { backgroundColor: C.tile, borderWidth: 1, borderColor: C.tileBorder },
-  smallBtn: { width: 54, height: 50, borderRadius: 14, backgroundColor: C.tile, alignItems: 'center', justifyContent: 'center' },
-  dockText: { color: C.text, fontWeight: '800', fontSize: 15 },
-  mode: { height: 56 },
-  modeText: { color: '#fff', fontWeight: '900', fontSize: 17, letterSpacing: 1 },
+  root: { flex: 1, backgroundColor: '#050506' },
+  head: { backgroundColor: HW.panel, marginHorizontal: 8, borderRadius: 14, padding: 14, paddingTop: 12, borderWidth: 1, borderColor: HW.panelEdge },
+  brandRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, paddingHorizontal: 10 },
+  brand: { color: '#e6e8ee', fontSize: 22, fontWeight: '900', letterSpacing: 7 },
+  model: { color: HW.dim, fontFamily: MONO, fontSize: 8.5, letterSpacing: 2, marginTop: 1 },
+  pwr: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  pwrText: { color: HW.stencil, fontFamily: MONO, fontSize: 9, letterSpacing: 2 },
+  controls: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10 },
+  ctrlKey: { width: 66 },
+  vol: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  volLabel: { color: HW.stencil, fontFamily: MONO, fontSize: 9, letterSpacing: 1.5 },
+  banks: { flexDirection: 'row', gap: 5, marginTop: 8 },
+  sectionPad: { paddingHorizontal: 12 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 10, paddingBottom: 16 },
+  empty: { color: HW.dim, fontFamily: MONO, fontSize: 10, letterSpacing: 1, textAlign: 'center', width: '100%', marginTop: 18, paddingHorizontal: 30, lineHeight: 16 },
+  dock: { backgroundColor: HW.panel, borderTopWidth: 1, borderTopColor: HW.panelEdge, paddingTop: 4, paddingHorizontal: 10 },
+  dockRow: { flexDirection: 'row' },
+  dockLabel: { color: HW.stencil, fontFamily: MONO, fontSize: 9, letterSpacing: 2.5, marginTop: 6, marginBottom: 4, marginLeft: 4 },
+  row: { flexDirection: 'row', gap: 6, alignItems: 'center' },
 });
